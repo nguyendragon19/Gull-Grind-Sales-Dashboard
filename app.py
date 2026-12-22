@@ -1,17 +1,18 @@
-"""Gull & Grind Sales Dashboard: explore four years of sales and see the 2026 forecast.
+'Gull & Grind Sales Dashboard: explore four years of sales and see the 2026 forecast.'
 
-Run with:  streamlit run app.py
-"""
+
 import numpy as np
 import pandas as pd
+import statsmodels.formula.api as sm
+import matplotlib.pyplot as plt
 import plotly.express as px
 import streamlit as st
-
 import forecasting as fc
 
 st.set_page_config(page_title="Gull & Grind Sales Dashboard", page_icon="☕", layout="wide")
 
 # Measures the user can choose: label -> (column, unit used on chart axes)
+
 MEASURES = {
     "Customers": ("customers", "customers"),
     "Total sales": ("total_sales", "$ (CAD)"),
@@ -25,12 +26,11 @@ SESSIONS = {"classes": "Classes", "exams": "Exams", "reading_week": "Reading wee
             "summer_session": "Summer session", "break": "Break"}
 
 
-# ----------------------------------------------------------------------------
-# Loading data (cached so the app stays fast)
-# ----------------------------------------------------------------------------
-@st.cache_data
+@st.cache_data # Loading data (cached so the app stays fast)
+
 def load_data():
-    """Load and clean all data; also collect facts for the 'About the data' page."""
+    # Load and clean all data; also collect facts for the 'About the data' page.
+    
     raw_sales, stores, calendar = fc.load_raw()
     steps = fc.estimate_price_steps(raw_sales)
     history = fc.clean_sales(raw_sales, steps)
@@ -49,7 +49,8 @@ def load_data():
 
 @st.cache_resource
 def get_models(_history):
-    """Fit one regression per store, plus typical weather and the end-2025 price level."""
+    # Fit one regression per store, plus typical weather and the end-2025 price level.
+
     fits = fc.fit_all(_history)
     typical = fc.typical_weather(_history)
     last_price = _history.loc[_history["date"] == _history["date"].max(), "price_index"].iloc[0]
@@ -58,23 +59,25 @@ def get_models(_history):
 
 @st.cache_data
 def run_accuracy_check(_history):
-    """Past-year test of the method, plus the 'same weekday last year' benchmark."""
+    # Past-year test of the method, plus the 'same weekday last year' benchmark.
+
     return fc.backtest(_history), fc.naive_error_2025(_history)
 
 
 @st.cache_data
 def run_scenario(temp_shift, shift_months, wet_shift):
-    """2026 daily forecast for a weather scenario (0, (), 0 = typical weather)."""
+    # 2026 daily forecast for a weather scenario (0, (), 0 = typical weather).
+
     fits, typical, last_price = get_models(history)
     return fc.forecast_2026(fits, calendar, typical, last_price,
                             temp_shift=temp_shift, shift_months=shift_months, wet_shift=wet_shift)
 
 
-# ----------------------------------------------------------------------------
 # Small helpers
-# ----------------------------------------------------------------------------
+
 def axis_label(measure, per_day=False):
-    """Axis text with units, e.g. 'Total sales per open day ($ CAD)'."""
+    # Axis text with units, e.g. 'Total sales per open day ($ CAD)'.
+
     unit = MEASURES[measure][1]
     return f"{measure}{' per open day' if per_day else ''} ({unit})"
 
@@ -84,14 +87,16 @@ def money(value):
 
 
 def pct_change(new, old):
-    """Percent change, or None when there is nothing to compare with."""
+    # Percent change, or None when there is nothing to compare with.
+
     if old is None or pd.isna(old) or old == 0 or pd.isna(new):
         return None
     return (new / old - 1) * 100
 
 
 def totals_by_period(df, column, frequency):
-    """Add up a column by store and by day, week (Mon-Sun) or month. Open days only."""
+    # Add up a column by store and by day, week (Mon-Sun) or month. Open days only.
+    
     freq = {"Daily": "D", "Weekly": "W-MON", "Monthly": "MS"}[frequency]
     options = {"closed": "left", "label": "left"} if freq == "W-MON" else {}
     grouped = df.groupby(["Store", pd.Grouper(key="date", freq=freq, **options)])
@@ -99,7 +104,8 @@ def totals_by_period(df, column, frequency):
 
 
 def ratio_by_period(df, top, bottom, frequency):
-    """Ratio of two columns (e.g. sales / customers) by store and period."""
+    # Ratio of two columns (e.g. sales / customers) by store and period.
+
     a = totals_by_period(df, top, frequency)
     b = totals_by_period(df, bottom, frequency)
     merged = a.merge(b, on=["Store", "date"])
@@ -108,7 +114,8 @@ def ratio_by_period(df, top, bottom, frequency):
 
 
 def kpis(df):
-    """The four headline numbers for a table of open days."""
+    # The four headline numbers for a table of open days.
+
     sales, customers, hours = df["total_sales"].sum(), df["customers"].sum(), df["staff_hours"].sum()
     return {
         "Total sales": sales,
@@ -119,15 +126,15 @@ def kpis(df):
 
 
 def show_chart(fig, caption):
-    """Draw a chart and the one-sentence 'how to read it' caption below."""
+    # Draw a chart and the one-sentence 'how to read it' caption below.
+    
     fig.update_layout(margin=dict(l=10, r=10, t=50, b=10), legend_title_text="")
     st.plotly_chart(fig, width="stretch")
     st.caption(caption)
 
 
-# ----------------------------------------------------------------------------
 # Load everything and build the sidebar controls
-# ----------------------------------------------------------------------------
+
 history, stores_table, calendar, facts = load_data()
 open_days = history[history["has_sales"]]          # averages and charts use open days only
 
@@ -157,9 +164,9 @@ if chosen.empty:
 
 tabs = st.tabs(["Overview", "Trends", "Patterns", "Weather", "Efficiency", "2026 forecast", "About the data"])
 
-# ----------------------------------------------------------------------------
+
 # Overview
-# ----------------------------------------------------------------------------
+
 with tabs[0]:
     st.header("How is each store doing?")
     # Like-for-like comparison: only store-days that were open both this year and a year earlier.
@@ -217,9 +224,9 @@ with tabs[0]:
         columns={"days": "Open days", "sales": "Total sales ($)", "customers": "Customers"})
     st.dataframe(table.round(1), hide_index=True, width="stretch")
 
-# ----------------------------------------------------------------------------
+
 # Trends
-# ----------------------------------------------------------------------------
+
 with tabs[1]:
     st.header("When did sales go up or down?")
     frequency = st.radio("Show totals by", ["Daily", "Weekly", "Monthly"], index=2, horizontal=True)
@@ -230,9 +237,9 @@ with tabs[1]:
     show_chart(fig, "Each line is one store; a gap means the store was closed for the whole period. "
                     "The first and last periods can be partial.")
 
-# ----------------------------------------------------------------------------
+
 # Patterns
-# ----------------------------------------------------------------------------
+
 with tabs[2]:
     st.header("Which days are busy and which are quiet?")
     grouping = st.radio("Compare the average open day by", ["Day of week", "Month", "Holiday", "Festival",
@@ -265,9 +272,9 @@ with tabs[2]:
         caption += " The session matters most for the Brock Campus store, which follows the academic calendar."
     show_chart(fig, caption)
 
-# ----------------------------------------------------------------------------
+
 # Weather
-# ----------------------------------------------------------------------------
+
 with tabs[3]:
     st.header("How much does the weather matter?")
     low, high = float(np.floor(history["temp"].min())), float(np.ceil(history["temp"].max()))
@@ -308,9 +315,9 @@ with tabs[3]:
     st.caption("Each number is the % difference in the average open day when the high is at or above your "
                "chosen temperature compared with colder days (blank = too few days to say).")
 
-# ----------------------------------------------------------------------------
+
 # Efficiency
-# ----------------------------------------------------------------------------
+
 with tabs[4]:
     st.header("Are we running efficiently?")
     frequency_eff = st.radio("Show by", ["Weekly", "Monthly"], index=1, horizontal=True, key="eff_freq")
@@ -357,9 +364,9 @@ with tabs[4]:
     else:
         st.info("There are too few promotion days in this selection to compare.")
 
-# ----------------------------------------------------------------------------
+
 # 2026 forecast
-# ----------------------------------------------------------------------------
+
 with tabs[5]:
     st.header("What should we expect in 2026?")
     st.write("The forecast uses each store's own model, the 2026 opening calendar and typical weather. "
@@ -464,9 +471,9 @@ with tabs[5]:
              "and then multiply by 1.03 for every day from 1 April 2026. We do not extend any sales trend "
              "that could contain past price rises, so the increase is counted only once.")
 
-# ----------------------------------------------------------------------------
+
 # About the data
-# ----------------------------------------------------------------------------
+
 with tabs[6]:
     st.header("About the data")
     st.write(f"The sales file has {facts['rows']:,} store-days from {first_day:%d %b %Y} to {last_day:%d %b %Y} "
